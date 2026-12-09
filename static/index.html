@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Codebase Mapper — Agentic debugging with Superlinked</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2334d399'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='%23061019'%3E%E2%8C%98%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0f16;
+    --panel: #121823;
+    --panel-2: #161e2b;
+    --line: #243044;
+    --text: #e6edf7;
+    --muted: #93a1b8;
+    --accent: #34d399;
+    --accent-2: #22d3ee;
+    --accent-soft: rgba(52, 211, 153, 0.12);
+    --error: #f87171;
+    --warn: #fbbf24;
+    --info: #60a5fa;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 80% -10%, #123227 0%, transparent 55%),
+                radial-gradient(900px 500px at 0% 0%, #10202e 0%, transparent 50%),
+                var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  a { color: var(--accent-2); }
+  .app { max-width: 1440px; margin: 0 auto; padding: 20px 22px 40px; }
+
+  header.top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 6px 0 18px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #34d399, #22d3ee); color: #061019; font-weight: 800; font-size: 19px;
+    box-shadow: 0 10px 30px rgba(34, 211, 238, 0.25);
+  }
+  h1 { font-size: 19px; margin: 0; letter-spacing: -0.2px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+  .pill-row { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--panel); font-size: 12px; color: var(--muted);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--error); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+
+  /* upload */
+  #uploadView { margin-top: 8px; }
+  .upload-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; }
+  @media (max-width: 900px) { .upload-grid { grid-template-columns: 1fr; } }
+  .drop {
+    min-height: 330px; border: 1.5px dashed #33425a; border-radius: 18px; padding: 34px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(180deg, rgba(52,211,153,0.05), transparent 60%);
+    transition: border-color .15s, background .15s, transform .15s;
+  }
+  .drop.hot { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+  .drop h2 { margin: 14px 0 6px; font-size: 20px; }
+  .drop p { margin: 0; color: var(--muted); max-width: 460px; font-size: 13.5px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--text); padding: 10px 16px; border-radius: 10px; cursor: pointer; font-weight: 500;
+    transition: border-color .15s, background .15s, transform .1s;
+  }
+  .btn:hover { border-color: #3b4d68; background: #1b2534; }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: linear-gradient(135deg, #34d399, #22d3ee); color: #04110c; border: 0; font-weight: 700; }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn.ghost { background: transparent; }
+  .btn.small { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .drop-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 22px; }
+  .hint { color: #7385a0; font-size: 12px; margin-top: 16px; }
+  .side-card { padding: 20px; }
+  .side-card h3 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .side-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+  .side-card li { margin-bottom: 8px; }
+  .side-card code { color: #bfe9d8; background: #0f1621; padding: 1px 5px; border-radius: 5px; font-family: "JetBrains Mono", monospace; font-size: 12px; }
+
+  /* workspace */
+  #workView { display: none; margin-top: 6px; }
+  .layout { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  .sidebar { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
+  @media (max-width: 1000px) { .sidebar { position: static; } }
+  .summary { padding: 16px; }
+  .summary h2 { font-size: 15px; margin: 0 0 2px; word-break: break-word; }
+  .summary .meta { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0e141e; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  .stat b { display: block; font-size: 18px; line-height: 1.2; }
+  .stat span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .stat.err b { color: var(--error); }
+  .stat.warn b { color: var(--warn); }
+  .filetree { padding: 12px; max-height: 320px; overflow: auto; }
+  .filetree h3 { margin: 4px 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .file-item { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: #b9c7db; }
+  .file-item:hover { background: #1a2433; }
+  .file-item .bad { color: var(--error); }
+  .file-item .tag { margin-left: auto; color: #64748b; font-size: 10px; }
+
+  .main { min-width: 0; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
+  .tab {
+    background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 14px; cursor: pointer;
+    color: var(--muted); font-weight: 500; font-size: 13.5px; white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab .count { background: #1e293b; color: #9fb0c7; border-radius: 99px; padding: 1px 7px; font-size: 11px; margin-left: 6px; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .toolbar .spacer { margin-left: auto; }
+  .map-wrap { padding: 8px; overflow: auto; min-height: 420px; position: relative; }
+  #mermaidBox { display: flex; justify-content: center; }
+  #mermaidBox svg { max-width: 100%; height: auto; }
+  .zoom { position: absolute; right: 14px; top: 14px; display: flex; gap: 6px; z-index: 4; }
+
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0; }
+  @media (max-width: 1150px) { .split { grid-template-columns: 1fr; } }
+  .inspector { border-left: 1px solid var(--line); padding: 16px; background: #0e141e; min-height: 460px; max-height: 720px; overflow: auto; }
+  @media (max-width: 1150px) { .inspector { border-left: 0; border-top: 1px solid var(--line); } }
+  .inspector h3 { margin: 0 0 4px; font-size: 16px; }
+  .inspector .path { color: var(--muted); font-size: 12px; font-family: "JetBrains Mono", monospace; margin-bottom: 12px; word-break: break-all; }
+  .empty { color: #6c7d96; padding: 22px; text-align: center; font-size: 13px; }
+
+  pre.code {
+    margin: 0; background: #080c12; border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 12px 56px;
+    overflow: auto; font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.65; color: #cfe0f2;
+    position: relative; counter-reset: line; max-height: 520px;
+  }
+  pre.code .ln { display: block; white-space: pre; position: relative; }
+  pre.code .ln::before {
+    counter-increment: line; content: counter(line); position: absolute; left: -44px; width: 34px;
+    text-align: right; color: #44566f; user-select: none;
+  }
+  pre.code .ln.hit { background: rgba(248, 113, 113, 0.13); box-shadow: inset 2px 0 0 var(--error); }
+
+  .bug-list { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+  .bug {
+    border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 10px; padding: 13px 15px;
+    background: var(--panel-2); cursor: pointer; transition: border-color .12s, transform .1s;
+  }
+  .bug:hover { border-color: #3b4d68; transform: translateX(1px); }
+  .bug.error { border-left-color: var(--error); }
+  .bug.warning { border-left-color: var(--warn); }
+  .bug.info { border-left-color: var(--info); }
+  .bug .head { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+  .bug .sev { font-size: 10px; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
+  .bug.error .sev { background: rgba(248,113,113,.14); color: #fca5a5; }
+  .bug.warning .sev { background: rgba(251,191,36,.14); color: #fcd34d; }
+  .bug.info .sev { background: rgba(96,165,250,.14); color: #93c5fd; }
+  .bug .title { font-weight: 600; font-size: 14px; }
+  .bug .loc { margin-left: auto; font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--muted); }
+  .bug .detail { color: #b9c7db; font-size: 13px; margin: 8px 0 6px; }
+  .bug .fix { color: #8fe3c2; font-size: 12.5px; }
+  .bug .fix b { color: var(--accent); font-weight: 600; }
+  .bug .snippet { margin-top: 8px; }
+  .bug .snippet code { font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: #f3b3b3; background: #0a0f16; padding: 4px 8px; border-radius: 6px; display: inline-block; max-width: 100%; overflow: auto; }
+
+  .steps { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .step { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 12px; align-items: start; }
+  .step .num { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: #17211f; border: 1px solid #2b4a3f; color: var(--accent); font-weight: 700; font-size: 13px; }
+  .step .body { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 11px 14px; }
+  .step .t { font-family: "JetBrains Mono", monospace; font-size: 13px; color: #d7f7ea; }
+  .step .f { color: var(--muted); font-size: 11.5px; margin-left: 8px; font-family: "JetBrains Mono", monospace; }
+  .step .d { color: #b9c7db; font-size: 13px; margin-top: 4px; }
+  .step .w { margin-top: 7px; color: #fca5a5; font-size: 12px; }
+  .explain { margin: 0 16px 16px; padding: 14px 16px; border: 1px solid #2b4a3f; background: #0f1a17; border-radius: 10px; font-size: 13.5px; white-space: pre-wrap; }
+  .explain .tagline { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-bottom: 8px; }
+
+  .chat { display: flex; flex-direction: column; height: 640px; }
+  .chat-log { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 86%; padding: 11px 14px; border-radius: 12px; font-size: 13.5px; white-space: normal; }
+  .msg.user { align-self: flex-end; background: linear-gradient(135deg, #134e3f, #14505c); border: 1px solid #1f6b58; }
+  .msg.bot { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--line); }
+  .msg .who { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+  .msg p { margin: 0 0 8px; }
+  .msg p:last-child { margin-bottom: 0; }
+  .msg code { background: #0a0f16; padding: 1px 5px; border-radius: 5px; font-family: "JetBrains Mono", monospace; font-size: 12px; color: #bfe9d8; }
+  .msg pre { background: #080c12; border: 1px solid var(--line); padding: 10px; border-radius: 8px; overflow: auto; margin: 8px 0; }
+  .msg pre code { background: none; padding: 0; color: #cfe0f2; }
+  .msg ul { margin: 6px 0; padding-left: 20px; }
+  .msg .src { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .msg .src span { font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: #93c5fd; background: rgba(96,165,250,.1); padding: 2px 7px; border-radius: 5px; }
+  .chat-input { border-top: 1px solid var(--line); padding: 12px; display: flex; gap: 8px; align-items: flex-end; background: #0e141e; border-radius: 0 0 var(--radius) var(--radius); }
+  .chat-input textarea { flex: 1; resize: none; min-height: 46px; max-height: 140px; background: #0a0f16; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 13.5px; outline: none; }
+  .chat-input textarea:focus { border-color: #2f6b58; }
+  .suggests { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 12px 0; }
+  .suggests button { background: #0e1621; border: 1px solid var(--line); color: #a9bad0; border-radius: 99px; padding: 5px 11px; font-size: 11.5px; cursor: pointer; }
+  .suggests button:hover { border-color: #2f6b58; color: var(--text); }
+
+  .fileview { display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+  @media (max-width: 800px) { .fileview { grid-template-columns: 1fr; } }
+  .filelist { border-right: 1px solid var(--line); max-height: 640px; overflow: auto; padding: 10px; }
+  @media (max-width: 800px) { .filelist { border-right: 0; border-bottom: 1px solid var(--line); max-height: 200px; } }
+  .filebody { padding: 14px; min-width: 0; }
+  .filebody .path { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+
+  .modal { position: fixed; inset: 0; background: rgba(4,8,14,.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; backdrop-filter: blur(3px); }
+  .modal.open { display: flex; }
+  .modal .box { width: min(900px, 100%); max-height: 86vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .modal .box h3 { margin: 0 0 4px; font-size: 16px; }
+  .modal .box .sub { margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); background: #101a17; border: 1px solid #2b4a3f; color: #d7f7ea; padding: 11px 18px; border-radius: 10px; font-size: 13px; opacity: 0; transition: all .2s; z-index: 80; pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.25); border-top-color: #04110c; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay { position: fixed; inset: 0; background: rgba(5,9,14,.78); display: none; place-items: center; z-index: 70; backdrop-filter: blur(2px); }
+  .overlay.open { display: grid; }
+  .overlay .panel { text-align: center; padding: 30px 40px; }
+  .overlay h3 { margin: 16px 0 6px; }
+  .overlay p { color: var(--muted); font-size: 13px; margin: 0; }
+  .overlay .big { width: 34px; height: 34px; border-width: 3px; border-top-color: var(--accent); margin: 0 auto; }
+  /* retrieval focus + retrieval badges */
+  .focus-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .focus-bar .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-right: 2px; }
+  .focus-btn { background: #0e1621; border: 1px solid var(--line); color: #a9bad0; border-radius: 99px; padding: 5px 11px; font-size: 11.5px; cursor: pointer; }
+  .focus-btn:hover { border-color: #2f6b58; color: var(--text); }
+  .focus-btn.active { border-color: #2f6b58; color: #d7f7ea; background: rgba(52,211,153,.12); }
+  .badges { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-family: "JetBrains Mono", monospace; font-size: 10px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line); color: #9fb0c7; background: #0d141d; }
+  .badge.layer { color: #93c5fd; border-color: rgba(96,165,250,.35); background: rgba(96,165,250,.1); }
+  .badge.score { color: #8fe3c2; border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.1); }
+  .badge.hop { color: #c4b5fd; border-color: rgba(167,139,250,.35); background: rgba(167,139,250,.1); }
+  .patch { margin-top: 9px; }
+  .patch summary { cursor: pointer; color: #8fe3c2; font-size: 12px; user-select: none; }
+  .patch pre { background: #080c12; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.55; color: #cfe0f2; max-height: 300px; margin: 8px 0 6px; }
+  .patch pre .add { color: #86efac; }
+  .patch pre .del { color: #fca5a5; }
+  .trace { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #0b1119; padding: 10px 12px; font-size: 12px; }
+  .trace .hop { font-family: "JetBrains Mono", monospace; color: #c4b5fd; font-size: 11px; }
+  .trace ol { margin: 6px 0 0; padding-left: 16px; color: #a9bad0; }
+  .trace li { margin-bottom: 3px; }
+  .hidden { display: none !important; }
+  .mono { font-family: "JetBrains Mono", monospace; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">⌘</div>
+      <div>
+        <h1>Codebase Mapper</h1>
+        <p class="sub">Multi-space Superlinked retrieval · two-hop agentic debugging · Infer-a-thon demo</p>
+      </div>
+    </div>
+    <div class="pill-row">
+      <span class="pill"><span class="dot" id="retrieverDot"></span><span id="retrieverLabel">Vector engine: starting</span></span>
+      <span class="pill"><span class="dot warn" id="llmDot"></span><span id="llmLabel">Model: checking</span></span>
+      <button class="btn ghost small hidden" id="newProjectBtn">New project</button>
+    </div>
+  </header>
+
+  <!-- ===================== UPLOAD ===================== -->
+  <section id="uploadView">
+    <div class="upload-grid">
+      <div class="drop card" id="drop">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>
+          <path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/>
+        </svg>
+        <h2>Drop a project folder or a ZIP</h2>
+        <p>The agent reads the code, builds a call map with Superlinked, finds bugs, and explains how the app works.</p>
+        <div class="drop-actions">
+          <button class="btn primary" id="pickFolder">Choose folder</button>
+          <button class="btn" id="pickZip">Choose ZIP</button>
+          <button class="btn ghost" id="sampleBtn">Try the sample project</button>
+        </div>
+        <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" />
+        <input type="file" id="zipInput" accept=".zip,application/zip" class="hidden" />
+        <div class="hint">Python, JavaScript, TypeScript, HTML, CSS, SQL, JSON, YAML and Markdown. Up to 300 files or 40 MB.</div>
+      </div>
+      <div class="card side-card">
+        <h3>What you get</h3>
+        <ul>
+          <li><b>Call map.</b> A Mermaid diagram of which function calls which.</li>
+          <li><b>Workflow.</b> A beginner walk-through: browser → route → service → database.</li>
+          <li><b>Bug list.</b> Exact file and line, with a plain-English fix.</li>
+          <li><b>Chat.</b> Ask questions about the code you uploaded.</li>
+        </ul>
+        <h3 style="margin-top:18px">How it works</h3>
+        <ul>
+          <li>Python code is read with <code>ast</code>; JS with a light parser.</li>
+          <li>Functions become chunks in a Superlinked <code>InMemoryExecutor</code>.</li>
+          <li>Five spaces rank the chunks: code text, docstrings, file type, architecture layer and a <code>NumberSpace</code> for complexity.</li>
+          <li>Two hops: find the function that matches the question, then query again for the functions it calls.</li>
+          <li>The model gets only the retrieved code, so file names and lines stay exact.</li>
+        </ul>
+        <p class="hint" style="margin-top:14px">No API key? The app still maps the code and finds bugs, with a copyable fix. Add <code>OPENAI_API_KEY</code>, <code>GEMINI_API_KEY</code> or an Ollama host for written answers.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== WORKSPACE ===================== -->
+  <section id="workView">
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="card summary">
+          <h2 id="projectName">project</h2>
+          <div class="meta" id="projectMeta">—</div>
+          <div class="stats">
+            <div class="stat"><b id="statFiles">0</b><span>files</span></div>
+            <div class="stat"><b id="statFuncs">0</b><span>functions</span></div>
+            <div class="stat err"><b id="statErrors">0</b><span>errors</span></div>
+            <div class="stat warn"><b id="statWarn">0</b><span>warnings</span></div>
+          </div>
+          <div class="meta" style="margin:12px 0 0" id="retrieverInfo">—</div>
+          <div class="badges" id="layerChips" style="margin-top:10px"></div>
+          <button class="btn small" id="exportBtn" style="margin-top:10px">Download report</button>
+        </div>
+        <div class="card filetree">
+          <h3>Files</h3>
+          <div id="fileTree"></div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="tabs">
+          <button class="tab active" data-pane="mapPane">Workflow map</button>
+          <button class="tab" data-pane="bugsPane">Bugs <span class="count" id="tabBugCount">0</span></button>
+          <button class="tab" data-pane="flowPane">Execution flow</button>
+          <button class="tab" data-pane="chatPane">Chat</button>
+          <button class="tab" data-pane="filesPane">Files</button>
+        </div>
+
+        <!-- map -->
+        <div class="pane active" id="mapPane">
+          <div class="card">
+            <div class="toolbar">
+              <strong style="font-size:13px">Call map</strong>
+              <span class="muted" style="font-size:12px" id="mapMeta"></span>
+              <div class="spacer"></div>
+              <button class="btn small" id="resetMap">Reset view</button>
+            </div>
+            <div class="split">
+              <div class="map-wrap" id="mapWrap">
+                <div class="zoom">
+                  <button class="btn small" id="zoomOut">−</button>
+                  <button class="btn small" id="zoomIn">+</button>
+                </div>
+                <div id="mermaidBox"><div class="empty">The map appears here.</div></div>
+              </div>
+              <div class="inspector" id="inspector">
+                <div class="empty">Click a function in the map to see its code, what it calls, and who calls it.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- bugs -->
+        <div class="pane" id="bugsPane">
+          <div class="card">
+            <div class="toolbar">
+              <button class="btn small" data-filter="all">All</button>
+              <button class="btn small" data-filter="error">Errors</button>
+              <button class="btn small" data-filter="warning">Warnings</button>
+              <button class="btn small" data-filter="info">Tips</button>
+              <div class="spacer"></div>
+              <div class="focus-bar" id="bugFocusBar">
+                <span class="label">Superlinked focus</span>
+                <button class="focus-btn active" data-focus="balanced">Balanced</button>
+                <button class="focus-btn" data-focus="semantic">Semantic code</button>
+                <button class="focus-btn" data-focus="layer">Architecture layer</button>
+              </div>
+              <span class="muted" style="font-size:12px" id="bugFilterInfo"></span>
+            </div>
+            <div class="bug-list" id="bugList"></div>
+          </div>
+        </div>
+
+        <!-- flow -->
+        <div class="pane" id="flowPane">
+          <div class="card">
+            <div class="toolbar">
+              <strong style="font-size:13px">How the app runs</strong>
+              <div class="spacer"></div>
+              <button class="btn small primary" id="explainBtn">Explain in simple words</button>
+            </div>
+            <div class="steps" id="flowSteps"></div>
+            <div id="flowExplain"></div>
+          </div>
+        </div>
+
+        <!-- chat -->
+        <div class="pane" id="chatPane">
+          <div class="card chat">
+            <div class="toolbar" style="border-bottom:1px solid var(--line)">
+              <div class="focus-bar" id="chatFocusBar">
+                <span class="label">Superlinked focus</span>
+                <button class="focus-btn active" data-focus="balanced">Balanced</button>
+                <button class="focus-btn" data-focus="semantic">Semantic code</button>
+                <button class="focus-btn" data-focus="layer">Architecture layer</button>
+              </div>
+              <div class="spacer"></div>
+              <span class="muted" style="font-size:11.5px" id="focusHint">Two-hop retrieval: code match, then the functions it calls.</span>
+            </div>
+            <div class="suggests" id="suggests">
+              <button>Where does a request start?</button>
+              <button>Which file writes to the database?</button>
+              <button>Why does the app fail on startup?</button>
+              <button>Explain the create_order function</button>
+            </div>
+            <div class="chat-log" id="chatLog">
+              <div class="msg bot">
+                <div class="who">Agent</div>
+                <p>I read your code with Superlinked retrieval plus the call graph. Ask me about a function, a file, or an error.</p>
+              </div>
+            </div>
+            <div class="chat-input">
+              <textarea id="chatText" placeholder="Ask about the code…  (Enter to send, Shift+Enter for a new line)"></textarea>
+              <button class="btn primary" id="sendBtn">Send</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- files -->
+        <div class="pane" id="filesPane">
+          <div class="card fileview">
+            <div class="filelist" id="fileList"></div>
+            <div class="filebody">
+              <div class="path" id="filePath">Choose a file</div>
+              <pre class="code" id="fileCode">No file selected.</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="panel card">
+    <div class="spinner big"></div>
+    <h3>Reading your project…</h3>
+    <p id="overlayText">Parsing files and building the vector index.</p>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <div class="row">
+      <div>
+        <h3 id="modalTitle">File</h3>
+        <div class="sub" id="modalSub"></div>
+      </div>
+      <div class="spacer" style="margin-left:auto"></div>
+      <button class="btn small" id="modalClose">Close</button>
+    </div>
+    <pre class="code" id="modalCode"></pre>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================== state ============================== */
+const state = {
+  analysis: null,
+  filter: "all",
+  history: [],
+  currentNode: null,
+  zoom: 1,
+  mapSvg: "",
+  currentFile: null,
+  focus: "balanced",
+  presets: [],
+  patches: {},
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function toast(text) {
+  const el = $("#toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("show"), 3600);
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  let data = null;
+  try { data = await response.json(); } catch (e) { data = null; }
+  if (!response.ok) {
+    const detail = data && data.detail ? data.detail : "Request failed (" + response.status + ").";
+    throw new Error(detail);
+  }
+  return data;
+}
+
+/* ============================== health ============================== */
+async function loadHealth() {
+  try {
+    const health = await api("/api/health");
+    const ready = health.retriever && health.retriever.backend === "superlinked";
+    $("#retrieverDot").className = "dot" + (ready ? "" : " warn");
+    $("#retrieverLabel").textContent = ready ? "Superlinked index ready" : "Keyword fallback";
+    const llm = health.llm || {};
+    const hasLlm = !!llm.connected || (llm.provider && llm.provider !== "none");
+    $("#llmDot").className = "dot" + (hasLlm ? "" : " warn");
+    $("#llmLabel").textContent = hasLlm ? "Model: connected · " + (llm.model || llm.provider) : "Model: not connected";
+    state.presets = health.focus_presets || state.presets;
+  } catch (e) {
+    $("#retrieverDot").className = "dot err";
+    $("#retrieverLabel").textContent = "Server offline";
+  }
+}
+
+/* ============================== upload ============================== */
+const drop = $("#drop");
+const folderInput = $("#folderInput");
+const zipInput = $("#zipInput");
+
+$("#pickFolder").addEventListener("click", () => folderInput.click());
+$("#pickZip").addEventListener("click", () => zipInput.click());
+folderInput.addEventListener("change", () => {
+  if (folderInput.files.length) uploadFiles(folderInput.files);
+  folderInput.value = "";
+});
+zipInput.addEventListener("change", () => {
+  if (zipInput.files.length) uploadZip(zipInput.files[0]);
+  zipInput.value = "";
+});
+
+["dragenter", "dragover"].forEach((name) => {
+  drop.addEventListener(name, (event) => {
+    event.preventDefault();
+    drop.classList.add("hot");
+  });
+});
+["dragleave", "drop"].forEach((name) => {
+  drop.addEventListener(name, (event) => {
+    event.preventDefault();
+    drop.classList.remove("hot");
+  });
+});
+drop.addEventListener("drop", async (event) => {
+  const items = event.dataTransfer.items;
+  if (items && items.length && items[0].webkitGetAsEntry) {
+    const entries = [];
+    for (const item of items) {
+      const entry = item.webkitGetAsEntry();
+      if (entry) entries.push(entry);
+    }
+    const files = [];
+    for (const entry of entries) await walkEntry(entry, "", files);
+    if (files.length) {
+      uploadFiles(files);
+      return;
+    }
+  }
+  const files = Array.from(event.dataTransfer.files || []);
+  if (!files.length) return;
+  if (files.length === 1 && files[0].name.toLowerCase().endsWith(".zip")) uploadZip(files[0]);
+  else uploadFiles(files);
+});
+
+function walkEntry(entry, prefix, out) {
+  return new Promise((resolve) => {
+    if (entry.isFile) {
+      entry.file((file) => {
+        out.push({ file, path: prefix + file.name });
+        resolve();
+      }, () => resolve());
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const readBatch = () => {
+        reader.readEntries(async (entries) => {
+          if (!entries.length) return resolve();
+          for (const child of entries) {
+            await walkEntry(child, prefix + entry.name + "/", out);
+          }
+          readBatch();
+        }, () => resolve());
+      };
+      readBatch();
+    } else {
+      resolve();
+    }
+  });
+}
+
+const SKIP = new Set([".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".next", ".idea", ".vscode"]);
+
+async function uploadFiles(fileList) {
+  const entries = [];
+  for (const item of fileList) {
+    const path = (item.webkitRelativePath || item.path || item.name).replace(/^\/+/, "");
+    const parts = path.split("/");
+    if (parts.some((part) => SKIP.has(part))) continue;
+    if (!/\.(py|js|jsx|mjs|ts|tsx|html?|css|scss|json|ya?ml|sql|md|sh|toml)$/i.test(path)) continue;
+    entries.push({ file: item, path });
+  }
+  if (!entries.length) {
+    toast("No code files found. Use .py, .js, .ts, .html, .css, .sql, .json, .md or .zip.");
+    return;
+  }
+  const form = new FormData();
+  entries.slice(0, 300).forEach((entry) => form.append("files", entry.file));
+  form.append("paths", JSON.stringify(entries.slice(0, 300).map((entry) => entry.path)));
+  const root = entries[0].path.split("/")[0] || "uploaded-project";
+  form.append("project_name", root);
+  await analyze(form, "Reading " + entries.length + " files…");
+}
+
+async function uploadZip(file) {
+  if (!file.name.toLowerCase().endsWith(".zip")) {
+    toast("Please choose a .zip file or a folder.");
+    return;
+  }
+  const form = new FormData();
+  form.append("zip_file", file);
+  form.append("project_name", file.name.replace(/\.zip$/i, ""));
+  await analyze(form, "Unpacking " + file.name + "…");
+}
+
+async function analyze(form, message) {
+  $("#overlayText").textContent = message;
+  $("#overlay").classList.add("open");
+  try {
+    const analysis = await api("/api/analyze", { method: "POST", body: form });
+    showAnalysis(analysis);
+    if (analysis.retriever && analysis.retriever.status === "fallback") {
+      toast("Vector engine fell back to keyword search: " + (analysis.retriever.error || "model unavailable"));
+    }
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    $("#overlay").classList.remove("open");
+  }
+}
+
+$("#sampleBtn").addEventListener("click", async () => {
+  $("#overlayText").textContent = "Loading the sample project…";
+  $("#overlay").classList.add("open");
+  try {
+    const analysis = await api("/api/sample", { method: "POST" });
+    showAnalysis(analysis);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    $("#overlay").classList.remove("open");
+  }
+});
+
+$("#newProjectBtn").addEventListener("click", () => {
+  $("#workView").style.display = "none";
+  $("#uploadView").style.display = "block";
+  $("#newProjectBtn").classList.add("hidden");
+  state.analysis = null;
+});
+
+/* ============================== render ============================== */
+function showAnalysis(analysis) {
+  state.analysis = analysis;
+  state.history = [];
+  $("#uploadView").style.display = "none";
+  $("#workView").style.display = "block";
+  $("#newProjectBtn").classList.remove("hidden");
+
+  const stats = analysis.stats || {};
+  $("#projectName").textContent = analysis.project_name || "project";
+  $("#projectMeta").textContent =
+    (analysis.duration_ms || 0) + " ms · " + (stats.edge_count || 0) + " call links";
+  $("#statFiles").textContent = stats.file_count || 0;
+  $("#statFuncs").textContent = stats.function_count || 0;
+  $("#statErrors").textContent = stats.error_count || 0;
+  $("#statWarn").textContent = stats.warning_count || 0;
+  $("#tabBugCount").textContent = stats.bug_count || 0;
+  const retriever = analysis.retriever || {};
+  const ready = retriever.backend === "superlinked";
+  $("#retrieverInfo").innerHTML =
+    '<span class="dot" style="display:inline-block;margin-right:6px;background:' +
+    (ready ? "#34d399" : "#fbbf24") + '"></span>' +
+    "Retrieval: <b>" + (ready ? "Superlinked vectors" : "keyword fallback") + "</b> · " +
+    (stats.chunks || 0) + " chunks";
+  const layers = stats.layers || {};
+  $("#layerChips").innerHTML = Object.keys(layers).length
+    ? '<span class="muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;width:100%">Layers</span>' +
+      Object.keys(layers).map(function (name) {
+        return '<span class="badge layer">' + escapeHtml(name) + " " + layers[name] + "</span>";
+      }).join("")
+    : "";
+  state.presets = (analysis.retriever && analysis.retriever.focus_presets) || state.presets;
+
+  renderMap(analysis);
+  renderBugs(analysis);
+  renderFlow(analysis);
+  renderFiles(analysis);
+  renderFileTree(analysis);
+  renderInspector(null);
+  switchTab("mapPane");
+}
+
+function renderMap(analysis) {
+  const box = $("#mermaidBox");
+  const meta = $("#mapMeta");
+  meta.textContent = (analysis.nodes || []).length + " functions · " + (analysis.edges || []).length + " calls";
+  if (!analysis.nodes || !analysis.nodes.length) {
+    box.innerHTML = '<div class="empty">No functions found in this project.</div>';
+    return;
+  }
+  if (typeof mermaid === "undefined") {
+    box.innerHTML = fallbackMap(analysis);
+    return;
+  }
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "loose",
+    theme: "base",
+    fontFamily: "Inter, sans-serif",
+    themeVariables: {
+      background: "#0e141e",
+      primaryColor: "#1e2533",
+      primaryTextColor: "#dbe3f0",
+      primaryBorderColor: "#3b465c",
+      lineColor: "#4a5b74",
+      secondaryColor: "#123c2e",
+      tertiaryColor: "#161e2b",
+    },
+    flowchart: { curve: "basis", nodeSpacing: 34, rankSpacing: 52, padding: 10 },
+  });
+  const id = "map_" + Date.now();
+  mermaid.render(id, analysis.mermaid).then((result) => {
+    box.innerHTML = result.svg;
+    state.mapSvg = result.svg;
+    box.querySelectorAll("g.node").forEach((group) => {
+      group.style.cursor = "pointer";
+      group.addEventListener("click", () => {
+        const match = (group.id || "").match(/flowchart-([A-Za-z0-9_-]+)-\d+/);
+        const nodeId = match ? match[1] : null;
+        const node = (analysis.nodes || []).find((n) => n.id === nodeId);
+        if (node) selectNode(node);
+      });
+    });
+    applyZoom();
+  }).catch(() => {
+    box.innerHTML = fallbackMap(analysis);
+  });
+}
+
+function fallbackMap(analysis) {
+  const byId = {};
+  (analysis.nodes || []).forEach((node) => { byId[node.id] = node; });
+  const rows = (analysis.edges || []).slice(0, 80).map((edge) => {
+    const from = byId[edge.source], to = byId[edge.target];
+    if (!from || !to) return "";
+    return '<li><code>' + escapeHtml(from.function) + "()</code> → <code>" +
+      escapeHtml(to.function) + "()</code> <span class=\"muted\">(" +
+      escapeHtml(to.file) + ":" + to.line + ")</span></li>";
+  }).join("");
+  return '<div class="empty" style="text-align:left">The diagram library did not load. Here are the calls:<ul>' + rows + "</ul></div>";
+}
+
+function applyZoom() {
+  const svg = $("#mermaidBox svg");
+  if (!svg) return;
+  svg.style.transform = "scale(" + state.zoom + ")";
+  svg.style.transformOrigin = "top center";
+  svg.style.transition = "transform .12s";
+}
+
+$("#zoomIn").addEventListener("click", () => { state.zoom = Math.min(2.2, state.zoom + 0.15); applyZoom(); });
+$("#zoomOut").addEventListener("click", () => { state.zoom = Math.max(0.5, state.zoom - 0.15); applyZoom(); });
+$("#resetMap").addEventListener("click", () => { state.zoom = 1; applyZoom(); });
+
+function selectNode(node) {
+  state.currentNode = node;
+  switchTab("mapPane");
+  const analysis = state.analysis;
+  const callers = (analysis.edges || [])
+    .filter((edge) => edge.target === node.id)
+    .map((edge) => (analysis.nodes || []).find((n) => n.id === edge.source))
+    .filter(Boolean);
+  const callees = (analysis.edges || [])
+    .filter((edge) => edge.source === node.id)
+    .map((edge) => (analysis.nodes || []).find((n) => n.id === edge.target))
+    .filter(Boolean);
+  const bugs = (analysis.bugs || []).filter(
+    (bug) => bug.file === node.file && bug.line >= node.line && bug.line <= node.end_line
+  );
+  const broken = (analysis.bugs || []).filter((bug) => bug.severity === "error");
+  const relatedBroken = broken.filter((bug) =>
+    callees.some((callee) => callee.file === bug.file) || bug.file === node.file
+  );
+
+  const route = node.route
+    ? '<span class="pill" style="margin-bottom:8px"><span class="dot"></span>' +
+      escapeHtml(node.route.method) + " " + escapeHtml(node.route.path) + "</span>"
+    : "";
+
+  $("#inspector").innerHTML =
+    route +
+    '<h3 class="mono">' + escapeHtml(node.function) + "()</h3>" +
+    '<div class="path">' + escapeHtml(node.file) + ":" + node.line + "</div>" +
+    (node.docstring ? '<p class="muted" style="font-size:13px">' + escapeHtml(node.docstring) + "</p>" : "") +
+    '<div class="row" style="margin:10px 0">' +
+      '<button class="btn small" id="openFileBtn">Open full file</button>' +
+      '<button class="btn small" id="askNodeBtn">Ask the agent</button>' +
+      (node.entry ? '<span class="pill" style="font-size:11px">Entry point</span>' : "") +
+    "</div>" +
+    '<div style="margin-top:10px">' +
+      '<div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em">Calls</div>' +
+      (callees.length ? '<div class="row" style="margin-top:6px">' + callees.map((callee) =>
+        '<button class="btn small" data-node="' + callee.id + '">' + escapeHtml(callee.function) + "()</button>"
+      ).join("") + "</div>" : '<div class="muted" style="font-size:12.5px">Nothing.</div>') +
+      '<div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;margin-top:12px">Called by</div>' +
+      (callers.length ? '<div class="row" style="margin-top:6px">' + callers.map((caller) =>
+        '<button class="btn small" data-node="' + caller.id + '">' + escapeHtml(caller.function) + "()</button>"
+      ).join("") + "</div>" : '<div class="muted" style="font-size:12.5px">Nothing in this project.</div>') +
+    "</div>" +
+    (bugs.length ? '<div style="margin-top:14px">' + bugs.map((bug) =>
+      '<div class="bug ' + bug.severity + '" style="margin-bottom:8px" data-bug="' + bug.id + '">' +
+      '<div class="head"><span class="sev">' + bug.severity + "</span>" +
+      '<span class="title">' + escapeHtml(bug.title) + "</span></div>" +
+      '<div class="loc">line ' + bug.line + "</div></div>"
+    ).join("") + "</div>" : "") +
+    '<div style="margin-top:14px"><div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Code</div>' +
+    codeBlock(node.code, node.line, []) + "</div>" +
+    (relatedBroken.length ? '<p class="muted" style="font-size:12px;margin-top:10px">This path touches files with ' +
+      relatedBroken.length + " errors. Open the Bugs tab.</p>" : "");
+
+  $("#openFileBtn").addEventListener("click", () => openFileAt(node.file, node.line, bugs.map((b) => b.line)));
+  $("#askNodeBtn").addEventListener("click", () => {
+    switchTab("chatPane");
+    chatText.value =
+      "Explain " + node.function + "() in " + node.file + " line " + node.line +
+      ": what does it do, and what can go wrong?";
+    chatText.focus();
+    chatText.selectionStart = chatText.value.length;
+    toast("Question ready in the chat box. Press Enter to send.");
+  });
+  $$("#inspector [data-node]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const target = (analysis.nodes || []).find((n) => n.id === button.dataset.node);
+      if (target) selectNode(target);
+      else toast("That function is not in the visible part of the map.");
+    });
+  });
+  $$("#inspector [data-bug]").forEach((element) => {
+    element.addEventListener("click", () => {
+      const bug = (analysis.bugs || []).find((b) => b.id === element.dataset.bug);
+      if (bug) openFileAt(bug.file, bug.line, [bug.line], bug.title);
+    });
+  });
+}
+
+function renderInspector(node) {
+  if (node) return selectNode(node);
+  $("#inspector").innerHTML =
+    '<div class="empty">Click a function in the map to see its code, what it calls, and who calls it.</div>';
+}
+
+function codeBlock(code, startLine, highlight) {
+  const lines = String(code || "").split("\n");
+  const hits = new Set(highlight || []);
+  const body = lines.map((line, index) => {
+    const number = startLine + index;
+    const cls = hits.has(number) ? "ln hit" : "ln";
+    return '<span class="' + cls + '">' + escapeHtml(line || " ") + "</span>";
+  }).join("");
+  return '<pre class="code" style="counter-reset: line ' + (startLine - 1) + '">' + body + "</pre>";
+}
+
+function renderBugs(analysis) {
+  const list = $("#bugList");
+  const bugs = (analysis.bugs || []).filter((bug) => state.filter === "all" || bug.severity === state.filter);
+  $("#bugFilterInfo").textContent = bugs.length + " shown";
+  if (!bugs.length) {
+    list.innerHTML = '<div class="empty">No problems in this group. Good.</div>';
+    return;
+  }
+  state.patches = {};
+  list.innerHTML = bugs.map((bug) => {
+    const code = bug.fix_patch || bug.fix_snippet || "";
+    if (code) state.patches[bug.id] = code;
+    return '<div class="bug ' + bug.severity + '" data-id="' + bug.id + '">' +
+      '<div class="head">' +
+        '<span class="sev">' + bug.severity + "</span>" +
+        '<span class="title">' + escapeHtml(bug.title) + "</span>" +
+        '<span class="loc">' + escapeHtml(bug.file) + ":" + bug.line + "</span>" +
+      "</div>" +
+      '<div class="badges">' +
+        '<span class="badge layer">' + escapeHtml(bug.layer || "other") + " layer</span>" +
+        (bug.score_pct != null ? '<span class="badge score">' + bug.score_pct + "% match</span>" : "") +
+        (bug.chunk ? '<span class="badge">' + escapeHtml(bug.chunk) + "()</span>" : "") +
+      "</div>" +
+      '<div class="detail">' + escapeHtml(bug.detail) + "</div>" +
+      '<div class="fix"><b>Fix:</b> ' + escapeHtml(bug.fix) + "</div>" +
+      (bug.code ? '<div class="snippet"><code>' + escapeHtml(bug.code) + "</code></div>" : "") +
+      patchBlock(bug, code) +
+    "</div>";
+  }).join("");
+  list.querySelectorAll(".bug").forEach((element) => {
+    element.addEventListener("click", (event) => {
+      if (event.target.closest(".patch")) return;
+      const bug = (analysis.bugs || []).find((b) => b.id === element.dataset.id);
+      if (bug) openFileAt(bug.file, bug.line, [bug.line], bug.title);
+    });
+  });
+  list.querySelectorAll("[data-copy]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      copyText(state.patches[button.dataset.copy] || "");
+    });
+  });
+}
+
+$$(".toolbar [data-filter]").forEach((button) => {
+  button.addEventListener("click", () => {
+    state.filter = button.dataset.filter;
+    $$(".toolbar [data-filter]").forEach((other) => {
+      other.className = "btn small" + (other === button ? " primary" : "");
+    });
+    if (state.analysis) renderBugs(state.analysis);
+  });
+});
+
+function renderFlow(analysis) {
+  const steps = analysis.flow || [];
+  const box = $("#flowSteps");
+  $("#flowExplain").innerHTML = "";
+  if (!steps.length) {
+    box.innerHTML = '<div class="empty">No clear entry point was found. Open the map instead.</div>';
+    return;
+  }
+  box.innerHTML = steps.map((step) => (
+    '<div class="step">' +
+      '<div class="num">' + step.order + "</div>" +
+      '<div class="body" data-node="' + step.node_id + '" style="cursor:pointer">' +
+        '<div><span class="t">' + escapeHtml(step.title) + "</span>" +
+        '<span class="f">' + escapeHtml(step.file) + ":" + step.line + "</span></div>" +
+        '<div class="d">' + escapeHtml(step.detail) + "</div>" +
+        (step.warning ? '<div class="w">⚠ ' + escapeHtml(step.warning) + "</div>" : "") +
+      "</div>" +
+    "</div>"
+  )).join("");
+  box.querySelectorAll("[data-node]").forEach((element) => {
+    element.addEventListener("click", () => {
+      const node = (analysis.nodes || []).find((n) => n.id === element.dataset.node);
+      if (node) selectNode(node);
+    });
+  });
+}
+
+$("#explainBtn").addEventListener("click", async () => {
+  if (!state.analysis) return;
+  const button = $("#explainBtn");
+  button.disabled = true;
+  button.textContent = "Thinking…";
+  try {
+    const result = await api("/api/flow/" + state.analysis.session_id, { method: "POST" });
+    $("#flowExplain").innerHTML =
+      '<div class="explain"><div class="tagline">' +
+      (result.used_llm ? "From the language model" : "From the code map (no model connected)") +
+      "</div>" + markdown(result.text || "No explanation available.") + "</div>";
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Explain in simple words";
+  }
+});
+
+function renderFileTree(analysis) {
+  const tree = $("#fileTree");
+  const files = analysis.files || [];
+  if (!files.length) {
+    tree.innerHTML = '<div class="empty">No files.</div>';
+    return;
+  }
+  tree.innerHTML = files.map((file) => (
+    '<div class="file-item" data-file="' + escapeHtml(file.path) + '">' +
+      '<span class="' + (file.has_error ? "bad" : "") + '">' + (file.has_error ? "!" : "·") + "</span>" +
+      '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escapeHtml(file.path) + "</span>" +
+      '<span class="tag">' + file.lines + "</span>" +
+    "</div>"
+  )).join("");
+  tree.querySelectorAll(".file-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      switchTab("filesPane");
+      loadFileInline(item.dataset.file);
+    });
+  });
+}
+
+function renderFiles(analysis) {
+  const list = $("#fileList");
+  const files = analysis.files || [];
+  list.innerHTML = files.map((file) => (
+    '<div class="file-item" data-file="' + escapeHtml(file.path) + '">' +
+      '<span class="' + (file.has_error ? "bad" : "") + '">' + (file.has_error ? "!" : "·") + "</span>" +
+      '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escapeHtml(file.path) + "</span>" +
+      '<span class="tag">' + file.functions + "fn</span>" +
+    "</div>"
+  )).join("");
+  list.querySelectorAll(".file-item").forEach((item) => {
+    item.addEventListener("click", () => loadFileInline(item.dataset.file));
+  });
+  if (files.length) loadFileInline(files[0].path);
+}
+
+async function loadFileInline(path, highlight) {
+  if (!state.analysis) return;
+  state.currentFile = path;
+  try {
+    const data = await api(
+      "/api/file/" + state.analysis.session_id + "?path=" + encodeURIComponent(path)
+    );
+    const lines = data.source.split("\n");
+    const hits = new Set(highlight || []);
+    const body = lines.map((text, index) => {
+      const number = index + 1;
+      return '<span class="ln' + (hits.has(number) ? " hit" : "") + '">' + escapeHtml(text || " ") + "</span>";
+    }).join("");
+    $("#filePath").textContent = path + " · " + lines.length + " lines";
+    $("#fileCode").innerHTML = body;
+    $("#fileCode").scrollTop = 0;
+    $$(".file-item").forEach((item) => {
+      item.style.background = item.dataset.file === path ? "#1a2433" : "";
+    });
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function openFileAt(path, line, highlights, title) {
+  if (!state.analysis) return;
+  try {
+    const data = await api(
+      "/api/file/" + state.analysis.session_id + "?path=" + encodeURIComponent(path)
+    );
+    const lines = data.source.split("\n");
+    const start = Math.max(1, line - 14);
+    const end = Math.min(lines.length, line + 28);
+    const slice = lines.slice(start - 1, end);
+    const offset = start - 1;
+    const body = slice.map((text, index) => {
+      const number = index + 1 + offset;
+      const hit = (highlights || []).includes(number);
+      return '<span class="ln' + (hit ? " hit" : "") + '">' + escapeHtml(text || " ") + "</span>";
+    }).join("");
+    $("#modalTitle").textContent = title || path.split("/").slice(-1)[0];
+    $("#modalSub").textContent = path + " · line " + line + " of " + lines.length;
+    $("#modalCode").innerHTML = body;
+    $("#modalCode").style.counterReset = "line " + offset;
+    $("#modal").classList.add("open");
+    $("#modalCode").scrollTop = Math.max(0, (line - start - 2) * 20);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+$("#modalClose").addEventListener("click", () => $("#modal").classList.remove("open"));
+$("#modal").addEventListener("click", (event) => {
+  if (event.target === $("#modal")) $("#modal").classList.remove("open");
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") $("#modal").classList.remove("open");
+});
+
+$("#exportBtn").addEventListener("click", () => {
+  if (!state.analysis) return;
+  const report = {
+    project: state.analysis.project_name,
+    generated_at: new Date().toISOString(),
+    stats: state.analysis.stats,
+    summary: state.analysis.summary,
+    bugs: state.analysis.bugs,
+    flow: state.analysis.flow,
+    calls: state.analysis.edges.map((edge) => {
+      const from = state.analysis.nodes.find((n) => n.id === edge.source);
+      const to = state.analysis.nodes.find((n) => n.id === edge.target);
+      return { from: from && from.function, from_file: from && from.file, to: to && to.function, to_file: to && to.file, line: edge.line };
+    }),
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = (state.analysis.project_name || "project") + "-report.json";
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+/* ============================== tabs ============================== */
+function switchTab(paneId) {
+  $$(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.pane === paneId));
+  $$(".pane").forEach((pane) => pane.classList.toggle("active", pane.id === paneId));
+}
+$$(".tab").forEach((tab) => tab.addEventListener("click", () => switchTab(tab.dataset.pane)));
+
+/* ============================== chat ============================== */
+const chatText = $("#chatText");
+chatText.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    sendChat();
+  }
+});
+$("#sendBtn").addEventListener("click", sendChat);
+$$("#suggests button").forEach((button) => {
+  button.addEventListener("click", () => {
+    chatText.value = button.textContent;
+    sendChat();
+  });
+});
+
+function markdown(text) {
+  let html = escapeHtml(text || "");
+  html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (match, lang, code) => "<pre><code>" + code.trim() + "</code></pre>");
+  html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  html = html.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  html = html.replace(/^### (.*)$/gm, "<p><b>$1</b></p>");
+  html = html.replace(/^## (.*)$/gm, "<p><b>$1</b></p>");
+  html = html.replace(/^\s*[-*] (.*)$/gm, "<li>$1</li>");
+  html = html.replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, "<ul>$1</ul>");
+  html = html.split(/\n{2,}/).map((block) => {
+    if (/^<(p|ul|pre|li)/.test(block.trim())) return block;
+    return "<p>" + block.replace(/\n/g, "<br/>") + "</p>";
+  }).join("");
+  return html;
+}
+
+async function sendChat() {
+  const message = chatText.value.trim();
+  if (!message || !state.analysis) return;
+  chatText.value = "";
+  appendMessage("user", escapeHtml(message).replace(/\n/g, "<br/>"));
+  const thinking = appendMessage("bot", '<span class="muted">Searching the code…</span>');
+  $("#sendBtn").disabled = true;
+  try {
+    const result = await api("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        session_id: state.analysis.session_id,
+        message,
+        history: state.history.slice(-8),
+        focus: state.focus,
+      }),
+    });
+    thinking.remove();
+    const sources = (result.sources || []).slice(0, 6).map((source) => {
+      const meta = [
+        source.layer || "other",
+        source.score_pct != null ? source.score_pct + "%" : null,
+        source.hop ? "hop " + source.hop : null,
+      ].filter(Boolean).join(" · ");
+      return '<span title="' + escapeHtml(source.file) + " line " + source.line + '">' +
+        escapeHtml(source.file.split("/").slice(-1)[0]) + ":" + source.line + " · " +
+        escapeHtml(meta) + "</span>";
+    }).join("");
+    appendMessage(
+      "bot",
+      markdown(result.answer) +
+      (sources ? '<div class="src">' + sources + "</div>" : "") +
+      traceBlock(result.trace) +
+      (result.used_llm ? "" : '<div class="muted" style="font-size:11px;margin-top:8px">Answered from the code map (no model key).</div>')
+    );
+    state.history.push({ role: "user", content: message });
+    state.history.push({ role: "assistant", content: result.answer });
+  } catch (error) {
+    thinking.remove();
+    appendMessage("bot", '<span style="color:#fca5a5">' + escapeHtml(error.message) + "</span>");
+  } finally {
+    $("#sendBtn").disabled = false;
+    chatText.focus();
+  }
+}
+
+function appendMessage(role, html) {
+  const element = document.createElement("div");
+  element.className = "msg " + role;
+  element.innerHTML =
+    '<div class="who">' + (role === "user" ? "You" : "Agent") + "</div>" + html;
+  const log = $("#chatLog");
+  log.appendChild(element);
+  log.scrollTop = log.scrollHeight;
+  return element;
+}
+
+/* ============================== retrieval UI ============================== */
+function focusLabel(id) {
+  const found = (state.presets || []).find((preset) => preset.id === id);
+  return found ? found.label : id;
+}
+
+function setFocus(id) {
+  state.focus = id;
+  $$("[data-focus]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.focus === id);
+  });
+  const found = (state.presets || []).find((preset) => preset.id === id);
+  const hint = $("#focusHint");
+  if (hint) {
+    hint.textContent = found
+      ? found.hint + " Rerun the chat search to see the new ranking."
+      : "Two-hop retrieval: code match, then the functions it calls.";
+  }
+  toast("Superlinked focus: " + focusLabel(id) + ". The next search uses these weights.");
+}
+
+$$("[data-focus]").forEach((button) => {
+  button.addEventListener("click", () => setFocus(button.dataset.focus));
+});
+
+function patchBlock(bug, code) {
+  if (!code) return "";
+  const label = bug.fix_patch ? "Suggested patch" : "Suggested code";
+  const lines = code.split("\n").map((line) => {
+    let cls = "";
+    if (line.indexOf("+++") === 0 || line.indexOf("---") === 0) cls = "";
+    else if (line.charAt(0) === "+") cls = "add";
+    else if (line.charAt(0) === "-") cls = "del";
+    return '<span class="' + cls + '">' + escapeHtml(line || " ") + "</span>";
+  }).join("\n");
+  return '<details class="patch"><summary>' + label + " ▾</summary>" +
+    "<pre>" + lines + "</pre>" +
+    '<button class="btn small" data-copy="' + escapeHtml(bug.id) + '">Copy ' + label.toLowerCase() + "</button>" +
+    (bug.fix_note ? '<div class="muted" style="font-size:11.5px;margin-top:6px">' + escapeHtml(bug.fix_note) + "</div>" : "") +
+    "</details>";
+}
+
+function traceBlock(trace) {
+  if (!trace || !trace.length) return "";
+  const steps = trace.map((step) => {
+    const results = (step.results || []).length
+      ? "<ol>" + step.results.map((row) =>
+          "<li><code>" + escapeHtml(row.function) + "()</code> " +
+          '<span class="badge layer">' + escapeHtml(row.layer) + "</span> " +
+          '<span class="badge score">' + row.score_pct + "%</span></li>"
+        ).join("") + "</ol>"
+      : '<div class="muted" style="font-size:11.5px">' + escapeHtml(step.note || "no results") + "</div>";
+    return '<div style="margin-top:8px"><span class="hop">Hop ' + step.hop + "</span> " +
+      '<b style="font-size:12px">' + escapeHtml(step.title) + "</b>" +
+      (step.query ? '<div class="muted" style="font-size:11.5px;word-break:break-word">query: ' + escapeHtml(step.query.slice(0, 140)) + "</div>" : "") +
+      results + "</div>";
+  }).join("");
+  return '<div class="trace"><div class="muted" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.08em">Agentic retrieval trace</div>' + steps + "</div>";
+}
+
+async function copyText(text) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied to the clipboard.");
+  } catch (error) {
+    toast("Copy failed. Select the text and copy it by hand.");
+  }
+}
+
+/* ============================== start ============================== */
+if (typeof mermaid !== "undefined") {
+  mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
+}
+loadHealth();
+setInterval(loadHealth, 30000);
+</script>
+</body>
+</html>
