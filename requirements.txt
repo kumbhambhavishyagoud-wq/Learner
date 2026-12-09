@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+requests>=2.31
+
+# Vector layer. These two versions are tested together:
+# superlinked calls sentence-transformers internals that changed in 5.5+.
+superlinked>=37.5,<38
+sentence-transformers==5.0.0
